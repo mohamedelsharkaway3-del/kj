@@ -2496,3 +2496,119 @@ function adminLogout() {
 </script>
 </body>
 </html>
+<!-- مكتبة Supabase -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+  // ⚠️ استبدل القيم أدناه بالقيم التي نسختها من Supabase
+  const SUPABASE_URL = 'ضع_رابط_Project_URL_هنا';
+  const SUPABASE_KEY = 'ضع_مفتاح_anon_key_هنا';
+  
+  const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // 1. تحميل الباقات ديناميكياً
+  async function loadPackages() {
+    const { data, error } = await supabase.from('trips').select('*');
+    if (error) return console.error('Error:', error);
+
+    const container = document.getElementById('packages-container'); 
+    // ملاحظة: تأكد أن قسم الباقات في HTML له id="packages-container"
+    // إذا لم يكن موجوداً، ابحث عن <div class="packages-grid"> أو ما شابه وأضف له هذا الـ ID
+    
+    if(container) {
+        container.innerHTML = ''; 
+        data.forEach(pkg => {
+        const featuresList = pkg.features ? pkg.features.map(f => `<li>${f}</li>`).join('') : '';
+        const stars = '★'.repeat(pkg.stars) + '☆'.repeat(5 - pkg.stars);
+        
+        const card = `
+          <div class="package-card" style="border:1px solid #ddd; padding:20px; border-radius:10px; margin:10px; text-align:center;">
+            <div style="font-size:40px">${pkg.icon}</div>
+            <h3>${pkg.name}</h3>
+            <div style="color:#f39c12">${stars}</div>
+            <div style="font-size:20px; font-weight:bold; color:#27ae60">${pkg.price.toLocaleString()} ج.م</div>
+            <p>${pkg.description}</p>
+            <ul style="text-align:right; font-size:14px;">${featuresList}</ul>
+            <button onclick="scrollToBooking('${pkg.name}')" style="background:#d4af37; color:white; border:none; padding:10px 20px; cursor:pointer; border-radius:5px;">احجز الآن</button>
+          </div>
+        `;
+        container.innerHTML += card;
+        });
+    }
+  }
+
+  // 2. عرض الرسائل التسويقية المنبثقة
+  async function loadMarketingMessages() {
+    const { data } = await supabase.from('site_settings').select('marketing_messages').eq('id', 1).single();
+    if (data && data.marketing_messages) {
+      const messages = JSON.parse(data.marketing_messages);
+      let msgIndex = 0;
+      
+      const banner = document.createElement('div');
+      banner.id = 'marketing-banner';
+      banner.style.cssText = 'background:#d4af37; color:white; text-align:center; padding:12px; position:fixed; top:0; width:100%; z-index:9999; cursor:pointer; font-weight:bold; box-shadow:0 2px 5px rgba(0,0,0,0.2);';
+      banner.onclick = () => banner.style.display = 'none';
+      document.body.prepend(banner);
+
+      setInterval(() => {
+        if(msgIndex >= messages.length) msgIndex = 0;
+        banner.innerText = `📢 ${messages[msgIndex].text} (اضغط للإغلاق)`;
+        msgIndex++;
+      }, 6000);
+      
+      banner.innerText = `📢 ${messages[0].text} (اضغط للإغلاق)`;
+    }
+  }
+
+  // 3. معالجة نموذج الحجز
+  async function handleBookingSubmit(event) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    
+    const bookingData = {
+      name: formData.get('name'),
+      phone: formData.get('phone'),
+      email: formData.get('email'),
+      package_name: formData.get('package'),
+      people_count: parseInt(formData.get('people')),
+      travel_date: formData.get('date'),
+      notes: formData.get('notes'),
+      status: 'pending'
+    };
+
+    const btn = form.querySelector('button[type="submit"]');
+    const originalText = btn.innerText;
+    btn.innerText = 'جاري الإرسال...';
+    btn.disabled = true;
+
+    const { error } = await supabase.from('bookings').insert([bookingData]);
+    
+    if (error) {
+      alert('حدث خطأ أثناء الحجز: ' + error.message);
+      btn.innerText = originalText;
+      btn.disabled = false;
+    } else {
+      alert('تم استلام طلبك بنجاح! سيتواصل معك فريق إيجبت دودو قريباً عبر واتساب.');
+      form.reset();
+      btn.innerText = originalText;
+      btn.disabled = false;
+    }
+  }
+
+  function scrollToBooking(packageName) {
+    document.getElementById('booking').scrollIntoView({behavior: 'smooth'});
+    const select = document.querySelector('select[name="package"]');
+    if(select) select.value = packageName;
+  }
+
+  // التشغيل عند فتح الصفحة
+  document.addEventListener('DOMContentLoaded', () => {
+    loadPackages();
+    loadMarketingMessages();
+    
+    const bookingForm = document.querySelector('#booking-form'); 
+    // ملاحظة: تأكد أن نموذج الحجز في HTML له id="booking-form"
+    if(bookingForm) bookingForm.addEventListener('submit', handleBookingSubmit);
+  });
+</script>
