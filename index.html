@@ -2611,4 +2611,145 @@ function adminLogout() {
     // ملاحظة: تأكد أن نموذج الحجز في HTML له id="booking-form"
     if(bookingForm) bookingForm.addEventListener('submit', handleBookingSubmit);
   });
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <style>
+        .marketing-ticker p {
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+        }
+        .ticker-card { transition: all 0.5s ease; opacity: 1; }
+    </style>
+</head>
+<body>
+
+<section id="calculator" class="reveal">
+    <div class="calculator-box">
+        <h2 class="section-title">حاسبة تكاليف الرحلة</h2>
+        <div class="form-row">
+            <div class="form-group">
+                <label>نوع الغرفة</label>
+                <select id="roomType" class="form-select" onchange="calculateCost()">
+                    <option value="quad">غرفة رباعية (اقتصادي)</option>
+                    <option value="triple">غرفة ثلاثية</option>
+                    <option value="double">غرفة ثنائية (مميز)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>عدد الأفراد</label>
+                <input type="number" id="personCount" class="form-input" value="1" min="1" oninput="calculateCost()">
+            </div>
+        </div>
+        <div class="calc-result" id="calcResult">
+            <span class="calc-result-price">0 ج.م</span>
+        </div>
+    </div>
+</section>
+
+<div class="marketing-ticker">
+    <div class="ticker-card" id="tickerCard">
+        <div class="ticker-icon">✨</div>
+        <div class="ticker-text">
+            <strong>تحديث مباشر</strong>
+            <p id="tickerMessage">جاري تحميل العروض الحالية...</p>
+        </div>
+        <div class="ticker-progress"><div class="ticker-progress-bar"></div></div>
+    </div>
+</div>
+
+<script>
+// 1. إعدادات سابابيز (بياناتك الحقيقية)
+const SUPABASE_URL = 'https://nicpisnvldwinyltaqoy.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_hBPsWdhn5O3O56fAXH3Tig_OSq9iTIG';
+const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// 2. الرسائل التسويقية (Marketing Ticker)
+const tickerData = [
+    "🕋 تم تأكيد حجز 3 أفراد من القاهرة لبرنامج العمرة الذهبي",
+    "✨ خصم خاص 15% للمجموعات وأكثر من 5 أفراد",
+    "⭐ متبقي 5 تأشيرات فقط لرحلة شهر رجب القادمة",
+    "✅ انضم إلينا الآن.. أكثر من 5000 معتمر وثقوا بنا",
+    "📞 خدمة العملاء متوفرة الآن للرد على استفساراتكم"
+];
+
+function startTicker() {
+    let index = 0;
+    const msgElement = document.getElementById('tickerMessage');
+    const card = document.getElementById('tickerCard');
+
+    setInterval(() => {
+        card.style.opacity = '0'; // إخفاء
+        card.style.transform = 'translateX(-20px)';
+        
+        setTimeout(() => {
+            msgElement.innerText = tickerData[index];
+            card.style.opacity = '1'; // إظهار
+            card.style.transform = 'translateX(0)';
+            index = (index + 1) % tickerData.length;
+        }, 500);
+    }, 6000); // تتغير كل 6 ثوانٍ
+}
+
+// 3. الآلة الحاسبة (Calculator)
+function calculateCost() {
+    const room = document.getElementById('roomType').value;
+    const count = parseInt(document.getElementById('personCount').value) || 1;
+    
+    let basePrice = 28000; // السعر الأساسي للفرد (اقتصادي)
+    
+    if (room === 'triple') basePrice += 5000;
+    if (room === 'double') basePrice += 12000;
+    
+    const total = basePrice * count;
+    document.getElementById('calcResult').innerHTML = `
+        <span class="calc-result-price">${total.toLocaleString()} ج.م</span>
+        <p style="color:var(--text-sec)">إجمالي التكلفة لعدد ${count} أفراد</p>
+    `;
+}
+
+// 4. جلب الرحلات من سابابيز (لحل مشكلة الأقسام الفاضية)
+async function fetchTrips() {
+    const { data: trips, error } = await _supabase
+        .from('trips') // تأكد أن اسم الجدول في سابابيز 'trips'
+        .select('*');
+
+    if (error) {
+        console.error('Error fetching trips:', error);
+        return;
+    }
+
+    const grid = document.querySelector('.packages-grid');
+    if (trips && trips.length > 0) {
+        grid.innerHTML = ''; // مسح المحتوى القديم
+        trips.forEach(trip => {
+            grid.innerHTML += `
+                <div class="package-card reveal visible">
+                    <div class="pkg-icon">🕋</div>
+                    <h3 class="pkg-name">${trip.title}</h3>
+                    <div class="pkg-stars">⭐⭐⭐⭐⭐</div>
+                    <span class="pkg-price">${trip.price} <span>ج.م</span></span>
+                    <ul class="pkg-features">
+                        <li><i class="fas fa-check"></i> ${trip.description || 'شامل الانتقالات والتأشيرة'}</li>
+                    </ul>
+                    <a href="#booking" class="btn-gold" style="width:100%">حجز الآن</a>
+                </div>
+            `;
+        });
+    }
+}
+
+// تشغيل الوظائف عند التحميل
+document.addEventListener('DOMContentLoaded', () => {
+    startTicker();
+    calculateCost();
+    fetchTrips();
+    
+    // باقي الوظائف الخاصة بموقعك (SmoothNav, Counters... إلخ)
+});
 </script>
+</body>
+</html>
