@@ -26,7 +26,174 @@
   --text-main: #f0e6d3;
   --text-sec: #8b9ab8;
   --text-muted: #4a5568;
-  --danger: #e74c3c;
+  --danger: #e74c3c;<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = 'ضع_رابط_Project_URL_هنا'; // نفس الرابط السابق
+  const SUPABASE_KEY = 'ضع_مفتاح_anon_key_هنا'; // نفس المفتاح السابق
+  const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // محاكاة دخول سريع للتجربة (يمكن تطويره لاحقاً)
+  document.getElementById('login-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('admin-panel').style.display = 'block';
+    loadDashboardStats();
+    setupNavigation();
+  });
+
+  function setupNavigation() {
+    document.querySelectorAll('.nav-link').forEach(link => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        document.querySelectorAll('.admin-section').forEach(el => el.style.display = 'none');
+        const section = link.getAttribute('data-section');
+        document.getElementById(section).style.display = 'block';
+        
+        if(section === 'bookings') loadBookings();
+        if(section === 'trips') loadTripsManagement();
+        if(section === 'settings') loadSettings();
+        if(section === 'reviews') loadReviews();
+      });
+    });
+  }
+
+  // --- لوحة التحكم ---
+  async function loadDashboardStats() {
+    const { count: bCount } = await supabase.from('bookings').select('*', { count: 'exact', head: true });
+    const { count: tCount } = await supabase.from('trips').select('*', { count: 'exact', head: true });
+    
+    const statBookings = document.getElementById('stat-bookings');
+    const statTrips = document.getElementById('stat-trips');
+    
+    if(statBookings) statBookings.innerText = bCount || 0;
+    if(statTrips) statTrips.innerText = tCount || 0;
+  }
+
+  // --- إدارة الحجوزات ---
+  async function loadBookings() {
+    const { data } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
+    const tbody = document.querySelector('#bookings-table tbody');
+    if(!tbody) return;
+    
+    tbody.innerHTML = '';
+    data.forEach(row => {
+      tbody.innerHTML += `
+        <tr>
+          <td>${row.id}</td>
+          <td>${row.name}</td>
+          <td>${row.phone}</td>
+          <td>${row.package_name}</td>
+          <td>${row.people_count}</td>
+          <td>${row.travel_date}</td>
+          <td><span style="padding:5px; border-radius:3px; background:${row.status==='confirmed'?'#d4edda':'#fff3cd'}">${row.status}</span></td>
+          <td>
+            <button onclick="updateStatus(${row.id}, 'confirmed')">✅</button>
+            <button onclick="deleteItem('bookings', ${row.id})" style="color:red">🗑️</button>
+          </td>
+        </tr>
+      `;
+    });
+  }
+
+  async function updateStatus(id, status) {
+    await supabase.from('bookings').update({ status }).eq('id', id);
+    loadBookings();
+  }
+
+  // --- إدارة الباقات ---
+  async function loadTripsManagement() {
+    const { data } = await supabase.from('trips').select('*');
+    const container = document.getElementById('trips-list');
+    if(!container) return;
+    
+    container.innerHTML = '';
+    data.forEach(trip => {
+      container.innerHTML += `
+        <div style="border:1px solid #ccc; padding:10px; margin:5px; display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>${trip.name}</strong> - ${trip.price} ج.م</div>
+          <button onclick="deleteItem('trips', ${trip.id})" style="background:red; color:white; border:none; padding:5px;">حذف</button>
+        </div>
+      `;
+    });
+
+    const addForm = document.getElementById('add-trip-form');
+    if(addForm) {
+        addForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const newTrip = {
+            name: addForm.name.value,
+            price: parseFloat(addForm.price.value),
+            icon: addForm.icon.value,
+            stars: parseInt(addForm.stars.value),
+            description: addForm.desc.value,
+            features: addForm.features.value.split(',').map(s=>s.trim()),
+            available: true
+        };
+        await supabase.from('trips').insert([newTrip]);
+        alert('تمت الإضافة!');
+        loadTripsManagement();
+        addForm.reset();
+        };
+    }
+  }
+
+  // --- الإعدادات والرسائل ---
+  async function loadSettings() {
+    const { data } = await supabase.from('site_settings').select('*').eq('id', 1).single();
+    const area = document.getElementById('settings-marketing');
+    if(area && data) {
+        area.value = JSON.stringify(data.marketing_messages, null, 2);
+    }
+    
+    const saveBtn = document.getElementById('save-settings-btn');
+    if(saveBtn) {
+        saveBtn.onclick = async () => {
+            try {
+                JSON.parse(area.value);
+                await supabase.from('site_settings').update({ marketing_messages: area.value }).eq('id', 1);
+                alert('تم حفظ الرسائل التسويقية بنجاح! ستظهر في الموقع فوراً.');
+            } catch(e) { alert('خطأ في صيغة النص، تأكد من أنها JSON صحيح.'); }
+        };
+    }
+  }
+  
+  async function loadReviews() {
+      // يمكن إضافة كود مشابه لعرض التقييمات هنا
+      alert('قسم التقييمات جاهز للربط بنفس الطريقة');
+  }
+
+  async function deleteItem(table, id) {
+    if(confirm('هل أنت متأكد من الحذف؟')) {
+      await supabase.from(table).delete().eq('id', id);
+      alert('تم الحذف');
+      if(table === 'bookings') loadBookings();
+      if(table === 'trips') loadTripsManagement();
+    }
+  }
+</script>
+
+<!-- تأكد من وجود هذه العناصر في HTML الخاص بـ admin.html داخل الأقسام المناسبة -->
+<!-- مثال لقسم الباقات في admin.html يجب أن يحتوي على: -->
+<div id="trips" class="admin-section" style="display:none;">
+  <h2>إدارة الباقات</h2>
+  <form id="add-trip-form" style="background:#f9f9f9; padding:15px; margin-bottom:20px;">
+    <input name="name" placeholder="اسم الباقة" required style="display:block; margin:5px 0; width:100%;">
+    <input name="price" type="number" placeholder="السعر" required style="display:block; margin:5px 0; width:100%;">
+    <input name="icon" placeholder="الأيقونة (رمز)" required style="display:block; margin:5px 0; width:100%;">
+    <input name="stars" type="number" min="1" max="5" placeholder="النجوم" required style="display:block; margin:5px 0; width:100%;">
+    <textarea name="desc" placeholder="الوصف" style="display:block; margin:5px 0; width:100%;"></textarea>
+    <textarea name="features" placeholder="المميزات (افصل بفاصلة)" style="display:block; margin:5px 0; width:100%;"></textarea>
+    <button type="submit" style="background:green; color:white; padding:10px; border:none; cursor:pointer;">إضافة باقة جديدة</button>
+  </form>
+  <div id="trips-list"></div>
+</div>
+
+<div id="settings" class="admin-section" style="display:none;">
+  <h2>الرسائل التسويقية</h2>
+  <textarea id="settings-marketing" rows="10" style="width:100%; font-family:monospace;"></textarea>
+  <br><br>
+  <button id="save-settings-btn" style="background:blue; color:white; padding:10px; border:none; cursor:pointer;">حفظ التغييرات</button>
+</div>
   --success: #00c896;
   --warning: #f39c12;
   --info: #667eea;
